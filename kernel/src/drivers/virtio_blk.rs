@@ -11,6 +11,7 @@ use crate::config::VIRTIO0;
 use crate::fs::BlockDevice;
 use crate::mm::address::{PhysAddr, VirtAddr};
 use crate::mm::frame_allocator::{frame_alloc, FrameTracker};
+use crate::mm::page_table::PageTable;
 use alloc::vec::Vec;
 use alloc::sync::Arc;
 use core::ptr::NonNull;
@@ -20,6 +21,9 @@ use virtio_drivers::{
     BufferDirection, Hal, PhysAddr as VirtioPhysAddr,
     transport::mmio::{MmioTransport, VirtIOHeader},
 };
+
+/// virtio-blk 扇区大小（固定 512 字节，virtio 规范要求）
+const SECTOR_SIZE: usize = 512;
 
 /// 全局块设备实例
 pub static BLOCK_DEVICE: Lazy<Arc<dyn BlockDevice>> = Lazy::new(|| {
@@ -47,33 +51,58 @@ impl VirtIOBlock {
     }
 }
 
-/// virtio-blk 扇区大小（固定 512 字节，virtio 规范要求）
-const SECTOR_SIZE: usize = 512;
-
 impl BlockDevice for VirtIOBlock {
     /// 读取一个文件系统逻辑块（4KB）
     ///
-    /// 文件系统使用 4KB 逻辑块，而 virtio-blk 使用 512 字节扇区。
-    /// 因此每次逻辑块读取 = 连续读取 4096/512 = 8 个扇区。
+    /// 关键：使用物理页对齐的 DMA 缓冲区，避免跨物理页边界的 DMA 问题。
+    /// 内核栈使用帧映射（Framed），物理页不连续；若 DMA 缓冲区在栈上跨页，
+    /// virtio 设备会向错误的物理地址写数据（DMA 按物理地址线性写）。
+    /// 通过 frame_alloc() 分配的 4KB 恒等映射页面，VA=PA，保证 DMA 正确性。
     fn read_block(&self, block_id: usize, buf: &mut [u8]) {
+        assert_eq!(buf.len(), crate::fs::layout::BLOCK_SIZE);
+        // 分配恒等映射的物理页作为 DMA 缓冲区（VA = PA，4KB对齐）
+        let dma_frame = frame_alloc().expect("DMA 帧分配失败");
+        let dma_pa = dma_frame.ppn.0 << 12;
+        let dma_va = dma_pa as *mut u8; // 恒等映射：VA = PA
         let sectors_per_block = buf.len() / SECTOR_SIZE;
         let start_sector = block_id * sectors_per_block;
         for i in 0..sectors_per_block {
+            let sector_slice = unsafe {
+                core::slice::from_raw_parts_mut(dma_va.add(i * SECTOR_SIZE), SECTOR_SIZE)
+            };
             self.0
                 .lock()
-                .read_blocks(start_sector + i, &mut buf[i * SECTOR_SIZE..(i + 1) * SECTOR_SIZE])
+                .read_blocks(start_sector + i, sector_slice)
                 .expect("virtio-blk 读扇区失败");
+        }
+        // 从 DMA 缓冲区复制到目标（此时 dma_frame drop 后物理帧归还分配器）
+        unsafe {
+            let dma_buf = core::slice::from_raw_parts(dma_va, buf.len());
+            buf.copy_from_slice(dma_buf);
         }
     }
 
     /// 写入一个文件系统逻辑块（4KB）
     fn write_block(&self, block_id: usize, buf: &[u8]) {
+        assert_eq!(buf.len(), crate::fs::layout::BLOCK_SIZE);
+        // 同样使用恒等映射的物理页 DMA 缓冲区
+        let dma_frame = frame_alloc().expect("DMA 帧分配失败");
+        let dma_pa = dma_frame.ppn.0 << 12;
+        let dma_va = dma_pa as *mut u8;
+        // 先将数据复制到 DMA 缓冲区
+        unsafe {
+            let dma_buf = core::slice::from_raw_parts_mut(dma_va, buf.len());
+            dma_buf.copy_from_slice(buf);
+        }
         let sectors_per_block = buf.len() / SECTOR_SIZE;
         let start_sector = block_id * sectors_per_block;
         for i in 0..sectors_per_block {
+            let sector_slice = unsafe {
+                core::slice::from_raw_parts(dma_va.add(i * SECTOR_SIZE), SECTOR_SIZE)
+            };
             self.0
                 .lock()
-                .write_blocks(start_sector + i, &buf[i * SECTOR_SIZE..(i + 1) * SECTOR_SIZE])
+                .write_blocks(start_sector + i, sector_slice)
                 .expect("virtio-blk 写扇区失败");
         }
     }
@@ -130,11 +159,20 @@ unsafe impl Hal for VirtioHal {
 
     /// 将 DMA 缓冲区共享给设备（返回设备可访问的物理地址）
     ///
-    /// 在我们的简单实现中，内核使用恒等映射，虚拟地址即物理地址
+    /// 关键：virtio 设备使用物理地址（DMA），必须将内核虚拟地址转换为物理地址。
+    /// - 对于内核代码段/数据段（恒等映射）：VA = PA
+    /// - 对于内核栈（帧映射，高虚拟地址）：VA ≠ PA，必须查页表翻译
     unsafe fn share(buffer: NonNull<[u8]>, _direction: BufferDirection) -> VirtioPhysAddr {
         let vaddr = buffer.as_ptr() as *mut u8 as usize;
-        // 内核恒等映射：虚拟地址 = 物理地址
-        vaddr
+        // 通过内核页表将虚拟地址翻译为物理地址
+        // 这对内核栈（帧映射）和恒等映射区域都正确
+        let page_table = PageTable::from_token(
+            crate::mm::memory_set::kernel_token()
+        );
+        let va = VirtAddr::from(vaddr);
+        page_table.translate_va(va)
+            .expect("VirtioHal::share: 无效的内核虚拟地址")
+            .0
     }
 
     /// 解除 DMA 缓冲区共享（如有必要，将设备写入的数据拷贝回原缓冲区）

@@ -8,7 +8,7 @@
 //!
 //! 布局必须与 trap.S 中的 `sd`/`ld` 指令偏移量完全一致！
 
-use riscv::register::sstatus::{self, SPP};
+use riscv::register::sstatus::{self, FS, SPP};
 
 /// 保存用户态所有寄存器的结构体
 ///
@@ -54,9 +54,11 @@ impl TrapContext {
         kernel_sp: usize,
         trap_handler: usize,
     ) -> Self {
-        // 读取当前 sstatus 并设置 SPP = User（sret 后进入用户模式）
-        // set_spp 直接写入 CSR 寄存器
+        // 设置 SPP = User（sret 后进入用户模式）
         unsafe { sstatus::set_spp(SPP::User); }
+        // 设置 FS = Initial，允许用户态浮点指令（FS=Off 会导致非法指令异常）
+        // 即使用户程序不显式使用浮点，Rust 编译器也可能生成浮点指令（如 memcpy）
+        unsafe { sstatus::set_fs(FS::Initial); }
         let sstatus_val = sstatus::read();
         // 将 sstatus 的内部位值提取出来
         let sstatus_bits = unsafe {

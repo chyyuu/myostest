@@ -1,5 +1,5 @@
 //! 文件系统 inode 管理（T08 实现）
-use super::layout::{SuperBlock, DiskInode, BLOCK_SIZE, INODE_COUNT, DATA_BLOCK_COUNT, FS_MAGIC};
+use super::layout::{SuperBlock, DiskInode, BLOCK_SIZE, INODE_COUNT, DATA_BLOCK_COUNT, FS_MAGIC, INVALID_BLOCK};
 use super::bitmap::Bitmap;
 use super::vfs::OSInode;
 use super::{BlockDevice, OpenFlags};
@@ -101,7 +101,8 @@ impl SimpleFS {
         while current < end {
             let block_idx = current / BLOCK_SIZE;
             let block_offset = current % BLOCK_SIZE;
-            if block_idx >= inode.direct.len() || inode.direct[block_idx] == 0 { break; }
+            // 使用 INVALID_BLOCK(u32::MAX) 作为哨兵，0 是合法的第一个数据块 ID
+            if block_idx >= inode.direct.len() || inode.direct[block_idx] == INVALID_BLOCK { break; }
             let block_id = inode.direct[block_idx] as usize;
             let mut block_buf = [0u8; BLOCK_SIZE];
             self.block_device.read_block(DATA_AREA_START + block_id, &mut block_buf);
@@ -121,8 +122,8 @@ impl SimpleFS {
         while written < buf.len() {
             let block_idx = current / BLOCK_SIZE;
             if block_idx >= INODES_PER_BLOCK { break; }
-            // 需要分配新块？
-            if inode.direct[block_idx] == 0 {
+            // 需要分配新块？(INVALID_BLOCK 表示未分配)
+            if inode.direct[block_idx] == INVALID_BLOCK {
                 let new_block = self.data_bitmap.alloc(&self.block_device).expect("数据块耗尽");
                 inode.direct[block_idx] = new_block as u32;
             }

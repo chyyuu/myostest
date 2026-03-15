@@ -52,9 +52,14 @@ struct DiskInode {
     valid: u8,
 }
 
+/// 未分配块哨兵（与 kernel/fs/layout.rs 的 INVALID_BLOCK 保持一致）
+const INVALID_BLOCK: u32 = u32::MAX;
+
 impl DiskInode {
     fn new() -> Self {
-        Self { size: 0, direct: [0; INODE_DIRECT], name: [0; MAX_NAME_LEN], valid: 0 }
+        // direct 初始化为 INVALID_BLOCK(u32::MAX)，与内核哨兵值一致
+        // 避免与合法的块 0 冲突
+        Self { size: 0, direct: [INVALID_BLOCK; INODE_DIRECT], name: [0; MAX_NAME_LEN], valid: 0 }
     }
     fn set_name(&mut self, name: &str) {
         let bytes = name.as_bytes();

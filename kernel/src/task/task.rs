@@ -245,11 +245,13 @@ impl TaskControlBlock {
         inner.base_size = user_sp;
 
         let trap_cx = inner.get_trap_cx();
+        let kernel_satp = KERNEL_SPACE.lock().token();
+        let kernel_sp = self.kernel_stack.get_top();
         *trap_cx = TrapContext::app_init_context(
             entry_point,
             user_sp,
-            KERNEL_SPACE.lock().token(),
-            self.kernel_stack.get_top(),
+            kernel_satp,
+            kernel_sp,
             trap_handler as usize,
         );
     }

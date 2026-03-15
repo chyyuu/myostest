@@ -101,7 +101,7 @@ pub fn trap_handler() -> ! {
         }
         // 非法指令
         Trap::Exception(Exception::IllegalInstruction) => {
-            println!("[kernel] 非法指令在 {:#x}，进程退出", cx.sepc);
+            println!("[kernel] 非法指令在 {:#x}，stval={:#x}，进程退出", cx.sepc, stval);
             exit_current_and_run_next(-3);
         }
         // 时钟中断：触发调度

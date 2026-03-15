@@ -9,6 +9,8 @@ pub const INODE_DIRECT_COUNT: usize = 12;
 pub const INODE_COUNT: usize = 128;
 /// 数据块数量
 pub const DATA_BLOCK_COUNT: usize = 4096;
+/// 未分配块的哨兵值（u32::MAX 表示"无效/未分配"，避免与合法的块0冲突）
+pub const INVALID_BLOCK: u32 = u32::MAX;
 
 /// 超块（位于磁盘第0块）
 #[repr(C)]
@@ -41,7 +43,7 @@ impl DiskInode {
     pub fn new() -> Self {
         Self {
             size: 0,
-            direct: [0; INODE_DIRECT_COUNT],
+            direct: [INVALID_BLOCK; INODE_DIRECT_COUNT],
             name: [0; MAX_NAME_LEN],
             valid: 0,
         }

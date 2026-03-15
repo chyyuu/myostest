@@ -155,6 +155,8 @@ impl MemorySet {
     /// 插入一个已分配物理帧的映射区域（用于内核栈）
     pub fn insert_framed_area(&mut self, start_va: VirtAddr, end_va: VirtAddr, permission: MapPermission) {
         self.push(MapArea::new(start_va, end_va, MapType::Framed, permission), None);
+        // 刷新 TLB，使新增的内核页表映射立即对 CPU 可见
+        unsafe { core::arch::asm!("sfence.vma", options(nostack)); }
     }
 
     fn push(&mut self, mut map_area: MapArea, data: Option<&[u8]>) {
@@ -357,7 +359,13 @@ impl MemorySet {
     /// 移除以指定虚拟页号开始的映射区域（用于内核栈释放）
     pub fn remove_area_with_start_vpn(&mut self, start_vpn: VirtPageNum) {
         if let Some(idx) = self.areas.iter().position(|area| area.vpn_range.get_start() == start_vpn) {
-            self.areas.remove(idx);
+            // 先从页表中取消映射，再从 areas 列表中删除
+            // 如果只删除列表而不取消页表映射，下次复用同一 VPN 范围时会 panic "已映射"
+            let mut area = self.areas.remove(idx);
+            area.unmap(&mut self.page_table);
+            // 刷新 TLB，确保 CPU 不再使用已删除映射的陈旧 TLB 条目
+            // 如果不刷新，下次使用同一 VPN 的进程可能访问旧的物理帧（已释放）
+            unsafe { core::arch::asm!("sfence.vma", options(nostack)); }
         }
     }
 }
