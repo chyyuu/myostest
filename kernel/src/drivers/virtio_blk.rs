@@ -47,21 +47,35 @@ impl VirtIOBlock {
     }
 }
 
+/// virtio-blk 扇区大小（固定 512 字节，virtio 规范要求）
+const SECTOR_SIZE: usize = 512;
+
 impl BlockDevice for VirtIOBlock {
+    /// 读取一个文件系统逻辑块（4KB）
+    ///
+    /// 文件系统使用 4KB 逻辑块，而 virtio-blk 使用 512 字节扇区。
+    /// 因此每次逻辑块读取 = 连续读取 4096/512 = 8 个扇区。
     fn read_block(&self, block_id: usize, buf: &mut [u8]) {
-        assert_eq!(buf.len(), 512, "块大小必须为 512 字节");
-        self.0
-            .lock()
-            .read_blocks(block_id, buf)
-            .expect("virtio-blk 读块失败");
+        let sectors_per_block = buf.len() / SECTOR_SIZE;
+        let start_sector = block_id * sectors_per_block;
+        for i in 0..sectors_per_block {
+            self.0
+                .lock()
+                .read_blocks(start_sector + i, &mut buf[i * SECTOR_SIZE..(i + 1) * SECTOR_SIZE])
+                .expect("virtio-blk 读扇区失败");
+        }
     }
 
+    /// 写入一个文件系统逻辑块（4KB）
     fn write_block(&self, block_id: usize, buf: &[u8]) {
-        assert_eq!(buf.len(), 512, "块大小必须为 512 字节");
-        self.0
-            .lock()
-            .write_blocks(block_id, buf)
-            .expect("virtio-blk 写块失败");
+        let sectors_per_block = buf.len() / SECTOR_SIZE;
+        let start_sector = block_id * sectors_per_block;
+        for i in 0..sectors_per_block {
+            self.0
+                .lock()
+                .write_blocks(start_sector + i, &buf[i * SECTOR_SIZE..(i + 1) * SECTOR_SIZE])
+                .expect("virtio-blk 写扇区失败");
+        }
     }
 }
 

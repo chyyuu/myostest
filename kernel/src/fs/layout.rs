@@ -1,6 +1,6 @@
 //! SimpleFS 磁盘布局（T08 实现）
-/// 块大小（字节）
-pub const BLOCK_SIZE: usize = 512;
+/// 块大小（字节）：使用 4KB 块，与内存页大小对齐，单文件最大 12*4KB=48KB
+pub const BLOCK_SIZE: usize = 4096;
 /// 文件名最大长度
 pub const MAX_NAME_LEN: usize = 27;
 /// 每个 inode 的直接块指针数量
