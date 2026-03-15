@@ -84,19 +84,40 @@ debug: build
 		-ex 'continue'
 
 # ---- 测试目标 ------------------------------------------------
+# 自动化测试：向 QEMU Shell 依次发送各测试程序命令，收集输出后检查通过情况
 test: build
-	@echo "[TEST] 运行自动化测试（超时60秒）..."
-	@timeout 60 $(QEMU) $(QEMU_ARGS) 2>&1 | tee /tmp/os_test_output.txt || true
+	@echo "[TEST] 启动自动化集成测试..."
+	@echo "[TEST] 依次运行：hello、test_basic、test_process、test_fs"
+	@( \
+		sleep 4;       echo "hello"; \
+		sleep 6;       echo "test_basic"; \
+		sleep 14;      echo "test_process"; \
+		sleep 22;      echo "test_fs"; \
+		sleep 14;      echo ""; \
+	) | timeout 65 $(QEMU) $(QEMU_ARGS) 2>&1 | tee /tmp/os_test_output.txt || true
 	@echo ""
-	@echo "====== 测试结果 ======"
-	@grep -q "Hello, RISC-V OS!" /tmp/os_test_output.txt \
-		&& echo "[PASS] 内核启动" || echo "[FAIL] 内核启动"
-	@grep -q "Hello from userspace!" /tmp/os_test_output.txt \
-		&& echo "[PASS] 用户程序（hello）" || echo "[FAIL] 用户程序（hello）"
-	@grep -q "fork test passed" /tmp/os_test_output.txt \
-		&& echo "[PASS] fork/exec/wait 测试" || echo "[FAIL] fork/exec/wait 测试"
-	@grep -q "fs test passed" /tmp/os_test_output.txt \
-		&& echo "[PASS] 文件系统测试" || echo "[FAIL] 文件系统测试"
+	@echo "======================================"
+	@echo "  自动化测试结果汇总"
+	@echo "======================================"
+	@PASS=0; FAIL=0; \
+	check() { \
+		if grep -q "$$1" /tmp/os_test_output.txt; then \
+			echo "  [PASS] $$2"; PASS=$$((PASS+1)); \
+		else \
+			echo "  [FAIL] $$2"; FAIL=$$((FAIL+1)); \
+		fi; \
+	}; \
+	grep -q "RISC-V 教学操作系统 Shell" /tmp/os_test_output.txt \
+		&& echo "  [PASS] 内核启动 + Shell 运行" || echo "  [FAIL] 内核启动"; \
+	grep -q "Hello from userspace" /tmp/os_test_output.txt \
+		&& echo "  [PASS] hello: 用户程序基本运行" || echo "  [FAIL] hello: 用户程序"; \
+	grep -q "基础系统调用测试全部通过" /tmp/os_test_output.txt \
+		&& echo "  [PASS] test_basic: 系统调用(getpid/time/yield)" || echo "  [FAIL] test_basic"; \
+	grep -q "fork test passed" /tmp/os_test_output.txt \
+		&& echo "  [PASS] test_process: fork/exec/waitpid" || echo "  [FAIL] test_process"; \
+	grep -q "fs test passed" /tmp/os_test_output.txt \
+		&& echo "  [PASS] test_fs: 文件系统(open/read/close)" || echo "  [FAIL] test_fs"; \
+	echo "======================================"
 
 # ---- 清理目标 ------------------------------------------------
 clean:
