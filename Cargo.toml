@@ -5,3 +5,8 @@ members = [
     "mkfs",
 ]
 resolver = "2"
+
+# 统一构建输出目录
+[profile.release]
+debug = false
+opt-level = 3
