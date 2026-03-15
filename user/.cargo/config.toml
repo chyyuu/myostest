@@ -1,0 +1,7 @@
+[build]
+# 用户程序也编译为 RISC-V 64 裸机 ELF
+target = "riscv64gc-unknown-none-elf"
+
+[target.riscv64gc-unknown-none-elf]
+# 使用用户态链接脚本，将代码放置在用户地址空间
+rustflags = ["-C", "link-arg=-Tlinker.ld"]

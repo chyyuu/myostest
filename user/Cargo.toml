@@ -1,0 +1,30 @@
+[package]
+name = "user"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.release]
+debug = false
+
+# 用户态测试程序列表（每个文件编译为独立的 ELF 可执行文件）
+[[bin]]
+name = "hello"
+path = "src/bin/hello.rs"
+
+[[bin]]
+name = "shell"
+path = "src/bin/shell.rs"
+
+[[bin]]
+name = "test_basic"
+path = "src/bin/test_basic.rs"
+
+[[bin]]
+name = "test_process"
+path = "src/bin/test_process.rs"
+
+[[bin]]
+name = "test_fs"
+path = "src/bin/test_fs.rs"

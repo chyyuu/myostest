@@ -1,0 +1,7 @@
+[workspace]
+members = [
+    "kernel",
+    "user",
+    "mkfs",
+]
+resolver = "2"

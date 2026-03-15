@@ -1,0 +1,9 @@
+[package]
+name = "mkfs"
+version = "0.1.0"
+edition = "2021"
+
+# mkfs 是宿主机（x86_64）工具，无需 no_std
+[[bin]]
+name = "mkfs"
+path = "src/main.rs"

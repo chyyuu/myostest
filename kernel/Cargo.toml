@@ -1,0 +1,24 @@
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# RISC-V CSR 操作（读写 sstatus、satp、stvec 等控制状态寄存器）
+riscv = { version = "0.11", features = ["critical-section-single-hart"] }
+# 内核堆分配器（buddy system 算法，支持 Vec/Box/Arc 等动态内存分配）
+buddy_system_allocator = "0.9"
+# PTE 权限标志位定义（使用 bitflags! 宏生成类型安全的标志位组合）
+bitflags = "2.4"
+# virtio-blk MMIO 驱动（实现 virtio 块设备协议与磁盘通信）
+virtio-drivers = "0.7"
+# 自旋锁（用于保护全局共享数据结构，无操作系统时替代 Mutex）
+spin = "0.9"
+
+[profile.release]
+# 关闭调试信息以减小内核体积
+debug = false
+
+[[bin]]
+name = "kernel"
+path = "src/main.rs"

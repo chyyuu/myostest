@@ -1,0 +1,7 @@
+[build]
+# 交叉编译目标：RISC-V 64 位，带有 GC 扩展，裸机 ELF 格式
+target = "riscv64gc-unknown-none-elf"
+
+[target.riscv64gc-unknown-none-elf]
+# 使用 RISC-V 链接器，并指定我们自定义的链接脚本
+rustflags = ["-C", "link-arg=-Tlinker.ld"]
