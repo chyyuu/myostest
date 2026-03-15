@@ -17,6 +17,11 @@ SECTIONS
     .text : {
         /* 确保启动入口在最前面 */
         *(.text.entry)
+        /* trampoline 代码（用于 trap 入口/出口，内核用户共享此页） */
+        . = ALIGN(4096);
+        strampoline = .;
+        *(.text.trampoline)
+        . = ALIGN(4096);
         *(.text .text.*)
     }
     . = ALIGN(4096);

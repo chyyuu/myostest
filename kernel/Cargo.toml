@@ -14,6 +14,8 @@ bitflags = "2.4"
 virtio-drivers = "0.7"
 # 自旋锁（用于保护全局共享数据结构，无操作系统时替代 Mutex）
 spin = "0.9"
+# ELF 文件解析（用于加载用户程序）
+xmas-elf = "0.9"
 
 [profile.release]
 # 关闭调试信息以减小内核体积
