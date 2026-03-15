@@ -70,12 +70,13 @@ __alltraps:
     sd t0, 32*8(sp)     # TrapContext.sstatus
     sd t1, 33*8(sp)     # TrapContext.sepc
 
-    # 从 TrapContext 读取内核页表和内核栈
-    ld t2, 34*8(sp)     # kernel_satp
-    ld sp, 35*8(sp)     # kernel_sp（切换到内核栈）
-    ld t3, 36*8(sp)     # trap_handler 函数地址（注意：此时 sp 已改变！）
-    # 注意：上面 ld sp 和 ld t3 的顺序不能互换
-    # 因为 t3 的加载需要用 sp 寻址，而 sp 的加载会改变 sp 的值
+    # 从 TrapContext 读取内核页表、内核栈和 trap_handler 地址
+    # 关键：必须在修改 sp 之前读取 trap_handler 和 kernel_satp！
+    # 因为这三个字段都通过 sp（TrapContext基址）寻址
+    ld t2, 34*8(sp)     # kernel_satp（内核页表，TrapContext[34]）
+    ld t3, 36*8(sp)     # trap_handler 地址（TrapContext[36]）
+    ld sp, 35*8(sp)     # kernel_sp（切换到内核栈，TrapContext[35]，最后修改sp）
+    # 此处 sp 已指向内核栈，后续不能再通过 sp 访问 TrapContext
 
     # 切换到内核页表
     # satp 格式：[63:60]=8（Sv39），[43:0]=根页表物理页号
